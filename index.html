@@ -845,20 +845,40 @@ const SORTED = [...NFTS].sort((a,b) => {
   return a.serial - b.serial;
 });
 
-function ipfsToHttp(url) {
+const IPFS_GATEWAYS = [
+  'https://ipfs.io/ipfs/',
+  'https://gateway.pinata.cloud/ipfs/',
+  'https://nftstorage.link/ipfs/',
+  'https://w3s.link/ipfs/',
+  'https://dweb.link/ipfs/'
+];
+function ipfsCid(url) {
   if(!url) return '';
-  if(url.startsWith('ipfs://')) return 'https://dweb.link/ipfs/' + url.slice(7);
-  return url;
+  if(url.startsWith('ipfs://')) return url.slice(7);
+  const m = url.match(/\/ipfs\/(.+)$/);
+  return m ? m[1] : '';
+}
+function ipfsToHttp(url) {
+  const cid = ipfsCid(url);
+  return cid ? IPFS_GATEWAYS[0] + cid : (url || '');
+}
+// Try each gateway in turn until the image loads; never swap in a random stock photo.
+function loadWithFallback(img, url) {
+  const cid = ipfsCid(url);
+  if(!cid) { img.src = url || ''; return; }
+  let i = 0;
+  img.onerror = () => { i++; if(i < IPFS_GATEWAYS.length) img.src = IPFS_GATEWAYS[i] + cid; };
+  img.src = IPFS_GATEWAYS[0] + cid;
 }
 
 // Hero image — pick a striking piece
 const heroNFT = SORTED.find(n => n.name === "Beyond") || SORTED[0];
 const heroImg = document.getElementById('heroImg');
 const heroLabel = document.getElementById('heroLabel');
-heroImg.src = ipfsToHttp(heroNFT.image);
+loadWithFallback(heroImg, heroNFT.image);
 heroImg.alt = heroNFT.name;
 heroLabel.textContent = heroNFT.name;
-heroImg.onerror = () => { heroImg.src = 'https://picsum.photos/seed/xrpl-art/600/450'; };
+
 
 // Filter state
 let activeFilter = 'all';
@@ -889,8 +909,7 @@ function buildCard(nft) {
   li.innerHTML = `
     <div class="card-img-wrap">
       <div class="img-skeleton" aria-hidden="true"></div>
-      <img src="${imgUrl}" alt="${nft.name}" width="400" height="400" loading="lazy"
-           onerror="this.src='https://picsum.photos/seed/${nft.serial}/400/400'">
+      <img alt="${nft.name}" width="400" height="400" loading="lazy">
       <div class="card-overlay" aria-hidden="true"></div>
       <div class="card-overlay-actions" aria-hidden="true">
         <span class="overlay-btn">View Detail</span>
@@ -909,6 +928,7 @@ function buildCard(nft) {
 
   // Mark image as loaded to hide skeleton
   const img = li.querySelector('img');
+  loadWithFallback(img, nft.image);
   img.addEventListener('load', () => img.classList.add('loaded'));
   if(img.complete) img.classList.add('loaded');
 
@@ -951,9 +971,8 @@ document.querySelectorAll('.filter-btn').forEach(btn => {
 const lightbox = document.getElementById('lightbox');
 function openLightbox(nft) {
   const imgUrl = ipfsToHttp(nft.image);
-  document.getElementById('lbImg').src = imgUrl;
+  loadWithFallback(document.getElementById('lbImg'), nft.image);
   document.getElementById('lbImg').alt = nft.name;
-  document.getElementById('lbImg').onerror = function(){ this.src = 'https://picsum.photos/seed/'+nft.serial+'/700/700'; };
   document.getElementById('lbSerial').textContent = 'Serial #' + nft.serial;
   document.getElementById('lbName').textContent = nft.name;
   document.getElementById('lbDesc').textContent = nft.description || 'An original NFT on the XRP Ledger.';
